@@ -16,7 +16,7 @@ import type { Actor } from "@/lib/rbac";
 const { actorRef, nav, sendLeaveDecisionEmail } = vi.hoisted(() => ({
   actorRef: { current: null as Actor | null },
   nav: { redirectedTo: "", revalidated: [] as string[] },
-  sendLeaveDecisionEmail: vi.fn(async (_id: string) => undefined),
+  sendLeaveDecisionEmail: vi.fn<(id: string) => Promise<void>>(async () => undefined),
 }));
 
 // `after(fn)` runs `fn` at once here, so "was an email scheduled" is just
