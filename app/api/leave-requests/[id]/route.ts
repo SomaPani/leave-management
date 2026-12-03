@@ -1,6 +1,9 @@
+import { after } from "next/server";
+
 import { errorResponse, readJson } from "@/lib/api";
 import { currentActor } from "@/lib/auth";
 import { leaveDecisionFrom } from "@/lib/leave-input";
+import { sendLeaveDecisionEmail } from "@/lib/leave-notifications";
 import { decideLeaveRequest } from "@/lib/leave-review-service";
 import { withdrawOwnLeaveRequest } from "@/lib/leave-service";
 import { requireActor } from "@/lib/rbac";
@@ -26,9 +29,11 @@ export async function PATCH(request: Request, ctx: Ctx): Promise<Response> {
       return Response.json(await withdrawOwnLeaveRequest(actor, id));
     }
 
-    return Response.json(
-      await decideLeaveRequest(actor, id, leaveDecisionFrom(body)),
-    );
+    const decided = await decideLeaveRequest(actor, id, leaveDecisionFrom(body));
+    // Reached only once the decision has committed; a refusal throws above
+    // and emails no one. The response does not wait on the mail provider.
+    after(() => sendLeaveDecisionEmail(decided.id));
+    return Response.json(decided);
   } catch (error) {
     return errorResponse(error);
   }

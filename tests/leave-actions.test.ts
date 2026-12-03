@@ -13,10 +13,22 @@ import type { Actor } from "@/lib/rbac";
  * (`/requests?r=`) and failure (`?error=`) are both asserted.
  */
 
-const { actorRef, nav } = vi.hoisted(() => ({
+const { actorRef, nav, sendLeaveDecisionEmail } = vi.hoisted(() => ({
   actorRef: { current: null as Actor | null },
   nav: { redirectedTo: "", revalidated: [] as string[] },
+  sendLeaveDecisionEmail: vi.fn<(id: string) => Promise<void>>(async () => undefined),
 }));
+
+// `after(fn)` runs `fn` at once here, so "was an email scheduled" is just
+// "was the notifier called". The notifier itself has its own tests.
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: (task: () => unknown) => {
+    void task();
+  },
+}));
+
+vi.mock("@/lib/leave-notifications", () => ({ sendLeaveDecisionEmail }));
 
 vi.mock("@/lib/auth", () => ({
   currentActor: async () => actorRef.current,
@@ -123,6 +135,7 @@ beforeEach(async () => {
   actorRef.current = member;
   nav.redirectedTo = "";
   nav.revalidated = [];
+  sendLeaveDecisionEmail.mockClear();
 });
 
 /** Runs the action and reports where it redirected. */
@@ -264,6 +277,95 @@ describe("reviewLeaveRequestAction", () => {
 
     expect(nav.redirectedTo).toContain("error=");
     expect(decodeURIComponent(nav.redirectedTo)).toContain("needs a reason");
+  });
+});
+
+describe("reviewLeaveRequestAction — the member's email", () => {
+  async function fileOne(startDate: string) {
+    actorRef.current = member;
+    return requests.createOwnLeaveRequest(member, {
+      policyId: casualId,
+      startDate,
+      endDate: startDate,
+      startTime: null,
+      endTime: null,
+      reason: null,
+    });
+  }
+
+  async function decide(requestId: string, intent: string, note = "") {
+    const form = new FormData();
+    form.set("requestId", requestId);
+    form.set("intent", intent);
+    form.set("filter", "pending");
+    form.set("note", note);
+    await expect(actions.reviewLeaveRequestAction(form)).rejects.toThrow("NEXT_REDIRECT");
+  }
+
+  it("schedules one email for an approval", async () => {
+    const filed = await fileOne("2027-03-01");
+    actorRef.current = adminActor();
+
+    await decide(filed.id, "approve");
+
+    expect(sendLeaveDecisionEmail).toHaveBeenCalledOnce();
+    expect(sendLeaveDecisionEmail).toHaveBeenCalledWith(filed.id);
+  });
+
+  it("schedules one email for a rejection with a reason", async () => {
+    const filed = await fileOne("2027-03-02");
+    actorRef.current = adminActor();
+
+    await decide(filed.id, "reject", "Deadline week");
+
+    expect(sendLeaveDecisionEmail).toHaveBeenCalledOnce();
+    expect(sendLeaveDecisionEmail).toHaveBeenCalledWith(filed.id);
+  });
+
+  it("sends nothing when a rejection has no reason", async () => {
+    const filed = await fileOne("2027-03-03");
+    actorRef.current = adminActor();
+
+    await decide(filed.id, "reject", "");
+
+    expect(nav.redirectedTo).toContain("error=");
+    expect(sendLeaveDecisionEmail).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing for another organization's admin", async () => {
+    const filed = await fileOne("2027-03-04");
+    const other = await prisma.organization.create({ data: { name: `${RUN} Other` } });
+    try {
+      actorRef.current = { id: adminId, role: Role.ADMIN, organizationId: other.id };
+
+      await decide(filed.id, "approve");
+
+      expect(nav.redirectedTo).toContain("error=");
+      expect(sendLeaveDecisionEmail).not.toHaveBeenCalled();
+    } finally {
+      await prisma.organization.delete({ where: { id: other.id } });
+    }
+  });
+
+  it("sends nothing the second time a request is decided", async () => {
+    const filed = await fileOne("2027-03-05");
+    actorRef.current = adminActor();
+
+    await decide(filed.id, "approve");
+    await decide(filed.id, "reject", "Changed my mind");
+
+    expect(nav.redirectedTo).toContain("error=");
+    expect(sendLeaveDecisionEmail).toHaveBeenCalledOnce();
+  });
+
+  it("sends nothing when the member withdraws", async () => {
+    const filed = await fileOne("2027-03-08");
+    const form = new FormData();
+    form.set("requestId", filed.id);
+
+    await expect(actions.withdrawOwnRequestAction(form)).rejects.toThrow("NEXT_REDIRECT");
+
+    expect(sendLeaveDecisionEmail).not.toHaveBeenCalled();
   });
 });
 

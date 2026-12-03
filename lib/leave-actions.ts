@@ -2,10 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 
 import { currentActor } from "@/lib/auth";
 import { backWithError, field, formBody } from "@/lib/form";
 import { leaveDecisionFrom, leaveRequestInputFrom } from "@/lib/leave-input";
+import { sendLeaveDecisionEmail } from "@/lib/leave-notifications";
 import { decideLeaveRequest } from "@/lib/leave-review-service";
 import { createOwnLeaveRequest, withdrawOwnLeaveRequest } from "@/lib/leave-service";
 import { requireActor } from "@/lib/rbac";
@@ -66,7 +68,12 @@ export async function reviewLeaveRequestAction(form: FormData): Promise<void> {
 
   try {
     const actor = requireActor(await currentActor());
-    await decideLeaveRequest(actor, requestId, leaveDecisionFrom(body));
+    const decided = await decideLeaveRequest(actor, requestId, leaveDecisionFrom(body));
+    // Only reached once the decision has committed, so a refusal (400, 403,
+    // 404, 409) never emails anyone. `after` runs it once the redirect is on
+    // its way: the admin does not wait on the mail provider, and a failed send
+    // is logged by the notifier, never surfaced here.
+    after(() => sendLeaveDecisionEmail(decided.id));
   } catch (error) {
     // Back to the request being reviewed, with the message beside it — the
     // "a rejection needs a reason" refusal is the one an admin will actually
