@@ -182,33 +182,6 @@ export const SCORES: Record<string, ScoreCard> = {
   },
 };
 
-/** The member's own score board is a fixed placeholder in the design. */
-export const MY_SCORE = {
-  total: "86",
-  grade: "Strong",
-  note: "Placeholder figures — wired up once the real data source is connected.",
-  metrics: [
-    { label: "Attendance", value: "94%", detail: "182 of 194 working days", pct: 94 },
-    { label: "Punctuality", value: "88%", detail: "9 late arrivals this year", pct: 88 },
-    { label: "Leave discipline", value: "91%", detail: "1 unplanned absence", pct: 91 },
-    { label: "Utilisation", value: "76%", detail: "Billable vs. available hours", pct: 76 },
-  ],
-  quarters: [
-    { label: "Q1", value: 82 },
-    { label: "Q2", value: 88 },
-    { label: "Q3", value: 86 },
-    { label: "Q4", value: 0 },
-  ],
-  ledger: [
-    { label: "Working days", value: "194" },
-    { label: "Days present", value: "182" },
-    { label: "WFH days", value: "21" },
-    { label: "Leave taken", value: "12 days" },
-    { label: "Half days", value: "4" },
-    { label: "Unplanned absence", value: "1" },
-  ],
-};
-
 const POLICIES: Policy[] = [
   {
     name: "Casual",
