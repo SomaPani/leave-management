@@ -493,3 +493,12 @@ describe("canRevokeCompOffGrant", () => {
     expect(canRevokeCompOffGrant(superadmin, ORG_A)).toBe(false);
   });
 });
+
+describe("reading organization scores", () => {
+  it("allows an admin and a superadmin, never a member", async () => {
+    const { canListScores } = await import("@/lib/rbac");
+    expect(canListScores(adminA)).toBe(true);
+    expect(canListScores(superadmin)).toBe(true);
+    expect(canListScores(memberA)).toBe(false);
+  });
+});

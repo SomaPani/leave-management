@@ -233,6 +233,20 @@ export function canListLeaveRequests(actor: Actor): boolean {
 }
 
 /**
+ * Reading a whole organization's daily scores follows `canListAttendance`:
+ * the ADMIN of an organization, and a SUPERADMIN who sees every organization.
+ * Scope the query with `visibleOrgId`.
+ *
+ * A MEMBER is excluded. Their own scores come from `listOwnScoreDays` in
+ * lib/score-service.ts, which takes no id and so has no id to tamper with.
+ * Running the scorer is not a session action at all: it is the cron route,
+ * guarded by a bearer token.
+ */
+export function canListScores(actor: Actor): boolean {
+  return actor.role === Role.SUPERADMIN || actor.role === Role.ADMIN;
+}
+
+/**
  * Filing a comp-off claim follows `canApplyForLeave` exactly, and for the
  * same reason: an ADMIN is admitted because an admin is a person, and a
  * person who works a Sunday has earned the same day back. A SUPERADMIN

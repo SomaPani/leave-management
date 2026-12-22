@@ -19,3 +19,13 @@ describe("score rules", () => {
     expect(coordination.points).toBe(10);
   });
 });
+
+describe("bands", () => {
+  it("names the band a total falls in", async () => {
+    const { bandFor } = await import("@/lib/score-rules");
+    expect(bandFor(110)).toBe("Excellent");
+    expect(bandFor(90)).toBe("Excellent");
+    expect(bandFor(75)).toBe("Strong");
+    expect(bandFor(0)).toBe("At risk");
+  });
+});

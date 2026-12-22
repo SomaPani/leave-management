@@ -25,7 +25,16 @@ function attendanceChannel(): string {
   return process.env.SLACK_ATTENDANCE_CHANNEL?.trim() || DEFAULT_ATTENDANCE_CHANNEL;
 }
 
-type SlackReply = { ok: boolean; error?: string; user?: { id?: string } };
+type SlackMessage = { user?: string; text?: string; ts?: string; subtype?: string; bot_id?: string };
+
+type SlackReply = {
+  ok: boolean;
+  error?: string;
+  user?: { id?: string };
+  messages?: SlackMessage[];
+  has_more?: boolean;
+  response_metadata?: { next_cursor?: string };
+};
 
 async function callSlack(method: string, params: Record<string, string>): Promise<SlackReply | null> {
   const token = process.env.SLACK_BOT_TOKEN?.trim();
@@ -77,6 +86,61 @@ export async function slackMention(person: { email: string; name: string }): Pro
   }
   const id = userIdByEmail.get(email);
   return id ? `<@${id}>` : `*${person.name}*`;
+}
+
+/** Slack user id for a login email, or null when they have no Slack account. */
+export async function slackUserIdForEmail(email: string): Promise<string | null | undefined> {
+  const key = email.trim().toLowerCase();
+  if (!userIdByEmail.has(key)) {
+    const reply = await callSlack("users.lookupByEmail", { email: key });
+    // undefined = the lookup itself failed, so the caller can tell it from "no account".
+    if (reply === null || (!reply.ok && reply.error !== "users_not_found")) return undefined;
+    userIdByEmail.set(key, reply.ok ? (reply.user?.id ?? null) : null);
+  }
+  return userIdByEmail.get(key);
+}
+
+export type ChannelPost = { userId: string; text: string; ts: number };
+
+export type ChannelRead = { ok: true; posts: ChannelPost[] } | { ok: false; reason: string };
+
+/**
+ * Every human post in `channel` between `oldest` and `latest` (epoch
+ * seconds), oldest first. Needs the bot in the channel and the
+ * `channels:history` (public) or `groups:history` (private) scope. Any
+ * failure comes back as `{ ok: false }` so the caller can mark the day Not
+ * Scored instead of scoring it zero.
+ */
+export async function readChannelDay(
+  channel: string,
+  oldest: number,
+  latest: number,
+): Promise<ChannelRead> {
+  if (!slackEnabled()) return { ok: false, reason: "slack: SLACK_BOT_TOKEN is not set" };
+  const posts: ChannelPost[] = [];
+  let cursor = "";
+  for (let page = 0; page < 20; page += 1) {
+    const params: Record<string, string> = {
+      channel,
+      oldest: String(oldest),
+      latest: String(latest),
+      inclusive: "true",
+      limit: "200",
+    };
+    if (cursor) params.cursor = cursor;
+    const reply = await callSlack("conversations.history", params);
+    if (reply === null) return { ok: false, reason: "slack: unavailable" };
+    if (!reply.ok) return { ok: false, reason: `slack: ${reply.error ?? "error"}` };
+    for (const message of reply.messages ?? []) {
+      // Join/leave notices and bot posts are not a person checking in.
+      if (!message.user || message.bot_id || message.subtype) continue;
+      posts.push({ userId: message.user, text: message.text ?? "", ts: Number(message.ts) });
+    }
+    cursor = reply.response_metadata?.next_cursor ?? "";
+    if (!reply.has_more || !cursor) break;
+  }
+  posts.sort((a, b) => a.ts - b.ts);
+  return { ok: true, posts };
 }
 
 /** For tests. */

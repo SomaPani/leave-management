@@ -22,7 +22,7 @@ import { type Actor, HttpError, canListAttendance, visibleOrgId } from "@/lib/rb
  * role, `visibleOrgId` for the organization.
  */
 
-const MEMBER_FIELDS = {
+export const MEMBER_FIELDS = {
   id: true,
   name: true,
   title: true,
@@ -33,7 +33,7 @@ const MEMBER_FIELDS = {
   region: { select: { name: true } },
 } as const;
 
-type MemberRow = {
+export type MemberRow = {
   id: string;
   name: string;
   title: string | null;
@@ -73,7 +73,7 @@ function toMember(row: MemberRow): OverviewMember {
 }
 
 /** Each member's resolved days over `from`..`to`, oldest first. */
-async function resolveRange(
+export async function resolveRange(
   members: MemberRow[],
   from: string,
   to: string,
