@@ -49,7 +49,19 @@ export type ScoreConfig = {
   cutoffHour: number;
   windowDays: number;
   timeZone: string;
+  /** App login email (lower case) to the email the person uses in Slack, where they differ. */
+  slackEmailAliases?: Record<string, string>;
 };
+
+/** Parses `a@x.com=b@y.com,c@x.com=d@y.com` into a lower-cased lookup. */
+export function parseEmailAliases(raw: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const pair of (raw ?? "").split(",")) {
+    const [from, to] = pair.split("=").map((v) => v?.trim().toLowerCase());
+    if (from && to) out[from] = to;
+  }
+  return out;
+}
 
 function intEnv(name: string, fallback: number): number {
   const value = Number(process.env[name]);
@@ -66,6 +78,7 @@ export function scoreConfig(): ScoreConfig {
     cutoffHour: Math.min(intEnv("SCORE_CUTOFF_HOUR", 18), 24),
     windowDays: Math.max(intEnv("SCORE_WINDOW_DAYS", 3), 1),
     timeZone: ATTENDANCE_TIMEZONE,
+    slackEmailAliases: parseEmailAliases(process.env.SCORE_SLACK_EMAIL_ALIASES),
   };
 }
 
@@ -226,7 +239,7 @@ export async function runScores(options: RunOptions = {}): Promise<RunSummary> {
         if (!slack || !slack.ok) {
           facts.slackError = slack && !slack.ok ? slack.reason : "slack: unavailable";
         } else {
-          const slackId = await deps.slackIdFor(member.email);
+          const slackId = await deps.slackIdFor(config.slackEmailAliases?.[member.email.toLowerCase()] ?? member.email);
           if (slackId === undefined) facts.slackError = "slack: lookup failed";
           else if (slackId === null) facts.slackError = "no slack account";
           else {

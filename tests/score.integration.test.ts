@@ -130,6 +130,18 @@ describe("runScores", () => {
     expect(stored?.pickedTasks).toEqual(["HIR-72"]);
   });
 
+  it("finds a Slack account through an email alias", async () => {
+    const aliased = await runScores({
+      date: DAY,
+      windowDays: 1,
+      dryRun: true,
+      config: { ...CONFIG, slackEmailAliases: { [asha.email.toLowerCase()]: "other-slack@example.test" } },
+      deps: { ...deps, slackIdFor: async (email) => (email === "other-slack@example.test" ? "U-ASHA" : null) },
+      userIds: [asha.id],
+    });
+    expect(aliased.outcomes[0]).toMatchObject({ status: "SCORED", total: 100 });
+  });
+
   it("leaves a member with no attendance mark Not Scored, never zero", async () => {
     expect(await row(nina.id)).toMatchObject({
       status: "NOT_SCORED",
