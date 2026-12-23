@@ -11,9 +11,11 @@ import {
   primaryButtonClass,
   selectClass,
 } from "@/components/ui";
+import { todayIso } from "@/lib/attendance";
 import { auth } from "@/lib/auth";
 import { initialsFor } from "@/lib/domain";
 import { requirePageRole } from "@/lib/page-guards";
+import { averageFor, listOrgScoreDays } from "@/lib/score-service";
 import { listMembers, listRegions } from "@/lib/services";
 import {
   createRegionAction,
@@ -31,7 +33,9 @@ import {
  * disagree about scope. The admin's organization comes from their session; no
  * organization id is ever read from the page's own URL.
  *
- * The score, balance and today's-status columns are still placeholders. They
+ * The score column is this month's average of the person's scored days
+ * (lib/score-service.ts); a person with no scored day shows an em dash, never
+ * a zero. The balance and today's-status columns are still placeholders. They
  * belong to the leave-policy and attendance features, which have no tables yet;
  * rendering them as em dashes keeps the layout the design asked for without
  * inventing numbers. See Docs/2026-09-01-team-real-data-plan.md.
@@ -220,6 +224,13 @@ export default async function TeamPage({
     listMembers(actor, { status: showInactive ? null : EmploymentStatus.ACTIVE }),
     listRegions(actor),
   ]);
+
+  // This month's scores, for the SCORE column. A score outage must not take
+  // the roster down, so a failure leaves the column as dashes.
+  const today = todayIso();
+  const scoreDays = await listOrgScoreDays(actor, Number(today.slice(0, 4)), Number(today.slice(5, 7)))
+    .then((board) => board.days)
+    .catch(() => []);
 
   const editing = params.edit
     ? members.find((member) => member.id === params.edit)
@@ -433,7 +444,9 @@ export default async function TeamPage({
                           </span>
                         </span>
 
-                        <span className="font-mono text-[13px]">{PENDING}</span>
+                        <span className="font-mono text-[13px] font-semibold">
+                          {averageFor(scoreDays, member.id) ?? PENDING}
+                        </span>
                         <span className="font-mono text-[13px]">{PENDING}</span>
                         <span className="font-mono text-[13px]">{PENDING}</span>
                         <span className="font-mono text-[13px]">{PENDING}</span>
@@ -476,8 +489,8 @@ export default async function TeamPage({
         ))}
 
         <p className="text-[12.5px] text-muted">
-          Score, leave balances and today&rsquo;s status arrive with the leave-policy
-          and attendance features — the roster itself is live.
+          Score is this month&rsquo;s average of scored days. Leave balances and
+          today&rsquo;s status arrive with the leave-policy and attendance features — the roster itself is live.
         </p>
       </div>
     </>
